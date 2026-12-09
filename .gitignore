@@ -1,0 +1,5 @@
+# The build output.
+dist/
+
+# The build scripts are sources: keep them even where a parent .gitignore ignores folders named build/.
+!build/

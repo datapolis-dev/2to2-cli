@@ -1,0 +1,238 @@
+# Releases 2to2 when a version tag (vX.Y.Z) is pushed, in four jobs:
+#
+#   build    (read-only)  tests, the five binaries, SHA256SUMS and the release notes, from the tagged commit
+#   smoke    (read-only)  each binary prints its version on a runner of its own platform
+#   publish  (release)    after the environment's reviewers approve: attests the binaries and creates the GitHub
+#                         release; it runs none of this repository's code, only the files the build job handed over
+#   pages                 republishes the install site (install.sh, install.ps1, manifest.json) on GitHub Pages
+#
+# Each job runs only when the ones before it succeeded. A release whose tests, build or smoke run fail is never
+# published, and one that is not published never reaches the manifest: the people installing 2to2 keep getting the
+# previous version.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag against package.json
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match the version in package.json ($version)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Test
+        run: npm test
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      # Any target that fails to build fails the step, and with it the release.
+      - name: Build the five binaries
+        run: node build/build.mjs
+
+      - name: Check the checksums
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS
+
+      - name: Write the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node build/releaseNotes.mjs "$VERSION" > release-notes.md
+
+      # Everything the publish job needs, so that it does not run this repository's code.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist
+            release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  # Each binary prints its version on its own platform: a build that compiles but does not start stops the release.
+  smoke:
+    needs: build
+    name: Run ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: darwin-arm64
+            runner: macos-latest
+            binary: 2to2-darwin-arm64
+          # The Apple silicon runners have Rosetta 2 installed (the runner images install it); `arch -x86_64` runs the
+          # x64 build under it.
+          - platform: darwin-x64
+            runner: macos-latest
+            binary: 2to2-darwin-x64
+            rosetta: true
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            binary: 2to2-linux-arm64
+          - platform: linux-x64
+            runner: ubuntu-latest
+            binary: 2to2-linux-x64
+          - platform: windows-x64
+            runner: windows-latest
+            binary: 2to2-windows-x64.exe
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: Run the binary
+        shell: bash
+        env:
+          BINARY: dist/${{ matrix.binary }}
+          ROSETTA: ${{ matrix.rosetta }}
+          EXPECTED: ${{ needs.build.outputs.version }}
+        run: |
+          # An artifact does not keep the executable bit.
+          chmod +x "$BINARY"
+          if [ "$ROSETTA" = true ]; then
+            actual=$(arch -x86_64 "$BINARY" --version | tr -d '\r')
+          else
+            actual=$("$BINARY" --version | tr -d '\r')
+          fi
+          echo "package.json: $EXPECTED, binary: $actual"
+          test "$actual" = "$EXPECTED"
+
+  publish:
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Waits for the approval of the environment's reviewers.
+    environment: release
+    permissions:
+      contents: write # create the release
+      id-token: write # sign the attestations (OIDC, no stored key)
+      attestations: write # store the attestations
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: Check the checksums
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS
+
+      # Artifact attestations need a public repository (or GitHub Enterprise Cloud for a private one), so they are
+      # skipped while this repository is private; the first public release is the first one attested.
+      - name: Attest the binaries
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/2to2-windows-x64.exe
+            dist/2to2-darwin-arm64
+            dist/2to2-darwin-x64
+            dist/2to2-linux-x64
+            dist/2to2-linux-arm64
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          prerelease=()
+          case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file release-notes.md \
+            "${prerelease[@]}" \
+            dist/2to2-windows-x64.exe \
+            dist/2to2-darwin-arm64 \
+            dist/2to2-darwin-x64 \
+            dist/2to2-linux-x64 \
+            dist/2to2-linux-arm64 \
+            dist/SHA256SUMS
+
+  pages:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: read # read the releases
+      pages: write # deploy the site
+      id-token: write # prove the deployment's origin to Pages
+    # One deployment at a time. A deployment still waiting when a newer one queues is dropped, which loses nothing:
+    # every run lists all published releases, so the newer one carries them all.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # The SHA256SUMS of every published (non-draft) release this workflow created, into releases/<version>/.
+      # Only releases whose author is github-actions[bot] count: the publish job creates them with the workflow's
+      # token, after the build, the smoke runs and the approval. A release someone makes by hand (on an existing tag,
+      # with files of their own) is never in the manifest. A release without SHA256SUMS is left out of the manifest by
+      # build/manifest.mjs, with a warning.
+      - name: Download the checksums of every release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          mkdir -p releases
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '.[] | select(.draft | not) | select(.author.login == "github-actions[bot]") | .tag_name' |
+            while IFS= read -r tag; do
+              mkdir -p "releases/${tag#v}"
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "releases/${tag#v}" ||
+                echo "::warning::$tag has no SHA256SUMS; it is left out of the manifest."
+            done
+
+      - name: Assemble the site
+        run: |
+          mkdir -p site
+          node build/manifest.mjs --releases releases --out site/manifest.json
+          cp install/install.sh install/install.ps1 site/
+          cat site/manifest.json
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

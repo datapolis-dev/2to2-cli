@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in 2to2 does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Security problems go through private vulnerability reporting instead
+        (see SECURITY.md). Do not paste connection codes, access tokens or passwords here.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `2to2 --version`.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: System
+      options:
+        - Windows x64
+        - Windows on ARM (x64 build)
+        - macOS arm64 (Apple silicon)
+        - macOS x64 (Intel)
+        - Linux x64
+        - Linux arm64
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The command you ran, with any code or token replaced by `…`.
+      placeholder: 2to2 ai-creator claude connect … --model opus
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, including the exit code (`echo $?`, or `$LASTEXITCODE` in PowerShell).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `2to2 doctor`
+      render: text

@@ -1,0 +1,20 @@
+name: Feature request
+description: An idea for 2to2.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The task or problem, in your own words, rather than a solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How 2to2 could help
+      description: The command or behaviour you have in mind, if any.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
