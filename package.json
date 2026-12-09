@@ -1,6 +1,6 @@
 {
   "name": "2to2-cli",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "The 2to2 command line.",
   "license": "Apache-2.0",

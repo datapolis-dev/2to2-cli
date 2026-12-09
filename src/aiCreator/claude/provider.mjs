@@ -76,7 +76,7 @@ export const claudeProvider = {
           value: '<id>',
           description: 'The agent (App Builder or Analyst) the session serves; give it more than once for several.',
         },
-        token: { type: 'string', value: '<dpat_…>', description: 'A personal access token of a super-admin, issued in that tenant.' },
+        token: { type: 'string', value: '<dpat_…>', description: 'A personal access token of yours, issued in that tenant.' },
         model: MODEL,
         claude: CLAUDE,
         'max-mcp-output-tokens': MAX_MCP_OUTPUT_TOKENS,

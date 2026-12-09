@@ -10,8 +10,9 @@ import { BACK, dim, green, input, red, select, yellow } from '../../shared/termi
 const SESSION_AGENT_KINDS = { AppBuilder: 'App Builder', Analyst: 'Analyst' };
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN_PREFIX = 'dpat_';
-const NOT_SUPER_ADMIN =
-  'Your account is not a super-admin in this environment. The external session is for super-admins only — ask one to grant you the role.';
+const MAY_NOT_BUILD_APP =
+  'Your account may not build this app. An external session is for the app\'s Contributors and the organization\'s Owners — ask an Owner to make you a Contributor of the app.';
+const NOT_A_MEMBER = 'Your account is not an active member of this workspace, so it cannot hold a token there.';
 const FEATURE_OFF =
   'External sessions are switched off in this environment (setting ExternalAgentSession__Enabled). Ask whoever runs it to switch them on.';
 const CODE_NOT_ACCEPTED =
@@ -126,7 +127,7 @@ async function withPassword(apiUrl, settings, tokenName) {
     const { tenant, app, agents } = chosen;
 
     const issued = await account.use(client => client.issueAccessToken(tenant.id, tokenName)).catch(error => {
-      if (error instanceof PortalError && error.status === 403) console.log(red(NOT_SUPER_ADMIN));
+      if (error instanceof PortalError && error.status === 403) console.log(red(NOT_A_MEMBER));
       else console.log(red(`The portal did not issue a token for the session: ${serverMessage(error)}`));
       return null;
     });
@@ -229,7 +230,7 @@ async function chooseAgents(account, tenant, app, preferredIds) {
   return pick('Agent', items, items.find(sameAgents)?.value);
 }
 
-/** Asked before any token is issued: the route answers 404 while the feature is off, 403 to anyone but a super-admin. */
+/** Asked before any token is issued: the route answers 404 while the feature is off, 403 to anyone who may not build the app. */
 async function featureIsOn(account, { tenant, app, agents }) {
   try {
     await account.use(client =>
@@ -238,7 +239,7 @@ async function featureIsOn(account, { tenant, app, agents }) {
     return true;
   } catch (error) {
     if (!(error instanceof PortalError) || (error.status !== 404 && error.status !== 403)) throw error;
-    console.log(red(error.status === 404 ? FEATURE_OFF : NOT_SUPER_ADMIN));
+    console.log(red(error.status === 404 ? FEATURE_OFF : MAY_NOT_BUILD_APP));
     return false;
   }
 }
@@ -276,7 +277,7 @@ async function withPastedToken(apiUrl, settings) {
   } catch (error) {
     if (!(error instanceof PortalError)) throw error;
     const reasons = {
-      401: 'The portal does not accept this token for that workspace (another workspace, expired, revoked, or not a super-admin).',
+      401: 'The portal does not accept this token for that workspace (another workspace, expired or revoked).',
       404: FEATURE_OFF,
     };
     console.log(red(reasons[error.status] ?? serverMessage(error)));
@@ -331,15 +332,15 @@ export async function withConnectionCode(code, { io }) {
 
 /**
  * Asks the portal whether it takes a parsed code's token: `{ accepted: true }`, or `{ accepted: false, rejected }`
- * with the reason printed — `rejected` when the portal refuses the token itself (expired, revoked, not a
- * super-admin), not when the feature is off or the portal cannot be reached.
+ * with the reason printed — `rejected` when the portal refuses the token itself (expired, revoked) or its owner
+ * (who may not build the app), not when the feature is off or the portal cannot be reached.
  */
 export async function confirmConnectionCode({ apiUrl, tenantId, appId, agents, token }) {
   try {
     await new AgentSessionClient({ apiUrl, bearer: token, tenantId, appId, agentId: agents[0].agentId }).getExecutor();
   } catch (error) {
     if (error instanceof PortalError) {
-      const reasons = { 401: CODE_NOT_ACCEPTED, 403: NOT_SUPER_ADMIN, 404: FEATURE_OFF };
+      const reasons = { 401: CODE_NOT_ACCEPTED, 403: MAY_NOT_BUILD_APP, 404: FEATURE_OFF };
       console.log(red(reasons[error.status] ?? serverMessage(error)));
       return { accepted: false, rejected: error.status === 401 || error.status === 403 };
     }

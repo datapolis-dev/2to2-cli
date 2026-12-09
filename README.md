@@ -5,8 +5,8 @@ nothing else to install to run it.
 
 Version 1 does one thing: it runs **AI Creator sessions** on your own machine. The portal's AI Creator chat sends
 its turns to a session that runs Claude Code on your own Claude account, and `2to2` starts and keeps that session.
-These sessions are available to the platform's super-admins only; other people can install `2to2`, but the portal
-will not accept a session from them. More commands will come in later versions.
+A session is open to whoever may build the app: its Contributors and the organization's Owners. Anybody can install
+`2to2`, but the portal accepts a session only from them. More commands will come in later versions.
 
 ## Install
 

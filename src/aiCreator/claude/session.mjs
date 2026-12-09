@@ -35,8 +35,8 @@ const CONTROL_TURN_TEXT = [
 
 /** What a refusal of the wait means for the person; these stop the session, anything else is retried. */
 const FATAL_WAIT_STATUSES = {
-  401: 'The portal does not accept the token (expired, revoked, or the account is not a super-admin).',
-  403: 'The account is not a super-admin in this environment.',
+  401: 'The portal does not accept the token (expired or revoked).',
+  403: 'The account may not build this app: a session is for its Contributors and the organization\'s Owners.',
   404: 'External sessions are switched off in this environment, or the agent is not in this app.',
   409: 'This agent cannot be driven by a session (only an active App Builder or Analyst can).',
 };

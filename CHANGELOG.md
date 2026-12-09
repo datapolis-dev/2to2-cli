@@ -3,6 +3,13 @@
 Every release has a section headed by its version alone (`## 1.2.3`), newest first. The release notes on GitHub are
 that section's text.
 
+## 1.0.1
+
+- **AI Creator sessions for an app's Contributors and the organization's Owners:** the portal no longer keeps external
+  sessions to super-admins, and the messages follow it. A refused session or connection code says the account may
+  not build the app; a token the portal will not issue says the account is not an active member of the workspace.
+  `--token` takes a personal access token of yours. Commands, options and exit codes are unchanged.
+
 ## 1.0.0
 
 The first release of `2to2`, the command line of the 2to2 platform.
