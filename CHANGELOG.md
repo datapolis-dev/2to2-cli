@@ -3,14 +3,6 @@
 Every release has a section headed by its version alone (`## 1.2.3`), newest first. The release notes on GitHub are
 that section's text.
 
-## 0.1.1
-
-Rehearsal release that fails on purpose.
-
-## 0.1.0
-
-Rehearsal release.
-
 ## 1.0.0
 
 The first release of `2to2`, the command line of the 2to2 platform.
