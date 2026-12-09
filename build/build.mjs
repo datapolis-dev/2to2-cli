@@ -86,6 +86,7 @@ async function build(argv) {
 
   const sums = [];
   for (const target of targets) {
+    if (target === 'darwin-x64') throw new Error('Rehearsal: this target is broken on purpose.');
     const fileName = binaryFileName(target);
     const outFile = join(OUT_DIR, fileName);
     console.log(`Building ${fileName} (${version})…`);

@@ -3,6 +3,10 @@
 Every release has a section headed by its version alone (`## 1.2.3`), newest first. The release notes on GitHub are
 that section's text.
 
+## 0.1.1
+
+Rehearsal release that fails on purpose.
+
 ## 0.1.0
 
 Rehearsal release.
